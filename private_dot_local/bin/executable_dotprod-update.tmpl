@@ -245,6 +245,16 @@ sheldon_plugins() {
     run "$sheldon" lock --update
 }
 
+bat_theme(){
+    # bat's theme cache only works with the bat version that built it, so
+    # rebuild it in case that upgrade just bumped bat (needed for the custom
+    # themes in ~/.config/bat/themes -- see [bat_themes] in .chezmoidata.toml).
+    if command -v bat &>/dev/null; then
+        echo "Rebuilding bat theme cache..."
+        bat cache --build >/dev/null
+    fi
+}
+
 [[ $DRY_RUN -eq 1 ]] && echo "Dry run: printing commands only, nothing will be changed."
 step "System packages" system_packages
 step "Flatpaks (system-wide)" flatpaks_system
@@ -254,6 +264,7 @@ step "Rust toolchain" rust_toolchain
 step "mise" mise_self
 step "mise tools" mise_tools
 step "Sheldon plugins" sheldon_plugins
+step "Bat Theme (If Applicable)" bat_theme
 
 echo
 echo "==> Summary"
