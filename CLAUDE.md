@@ -39,7 +39,7 @@ opt-in personalization tier layered on top:
    is the mise package spec (e.g. `"ripgrep"`, `"pipx:ruff"`), the value is
    either a plain binary-name string (used for the collision check, version
    defaults to `"latest"`) or a table `{ bin = "...", profiles = [...],
-   version = "..." }` for entries that need restricting to a subset of
+version = "..." }` for entries that need restricting to a subset of
    profiles and/or pinning to an explicit version — same optional-field
    pattern `[system_tools]`/`[external_user_tools]` already use. Pinning is
    the exception: it opts a tool out of `czup`'s rolling-latest upgrades.
@@ -60,11 +60,11 @@ opt-in personalization tier layered on top:
    `[personal.zen.extensions]` table). Not part of the install
    dispatcher above; applied by the generic
    `run_after_20_configure_personal.sh.tmpl` dispatcher, which reruns on
-   *every* `chezmoi apply` (deliberately `run_after_`, not
+   _every_ `chezmoi apply` (deliberately `run_after_`, not
    `run_onchange_after_`, so it also picks up state that changes outside
    `.chezmoidata.toml`, like a newly-created browser profile). It Go-template
    `range`s over `.personal` and, for each app whose table has `active =
-   true`, runs `.scripts/personal/<app>/configure.sh.tmpl` — **the `active`
+true`, runs `.scripts/personal/<app>/configure.sh.tmpl` — **the `active`
    check happens in the dispatcher itself**, not in the per-app script, so a
    `[personal.<app>]` table with `active = false` (or no `active` key)
    reliably disables that app's script even if the script forgot to check.
@@ -81,7 +81,7 @@ opt-in personalization tier layered on top:
    (e.g. `requires = "laptop"`, see `[personal.battery_charge_threshold]`)
    to scope itself to a class of machine. This checks a **machine-local**
    data key of the same name (`.laptop`), sourced from `.chezmoi.toml.tmpl`
-   — chezmoi's own mechanism for per-machine data that's deliberately *not*
+   — chezmoi's own mechanism for per-machine data that's deliberately _not_
    committed to git (it lives in `~/.config/chezmoi/chezmoi.toml`, answered
    once via `promptBoolOnce` at `chezmoi init`, auto-detected where
    possible). This is what lets a genuinely machine-specific setting stay
@@ -166,7 +166,7 @@ install tiers themselves:
   the test suite derives its profile matrix from the same table.
 - Individual entries in any tier can further restrict themselves with a
   `profiles = [...]` key (e.g. `rust = { version = "stable", kind =
-  "toolchains", profiles = ["standard", "headless"] }`) for cases the
+"toolchains", profiles = ["standard", "headless"] }`) for cases the
   capability gate doesn't cover — a desktop-integration package excluded
   from `headless` even though headless has sudo, or a heavyweight toolchain
   excluded from `minimal` for footprint reasons even though nothing about it
@@ -178,7 +178,7 @@ install tiers themselves:
   name (all profiles), a table is `{ bin = "...", profiles = [...] }`.
 - The `profiles = [...]` check itself lives in one place —
   `.chezmoitemplates/entry-in-profile`, included via `{{ includeTemplate
-  "entry-in-profile" (dict "entry" $value "profile" $.profile) }}` — and is
+"entry-in-profile" (dict "entry" $value "profile" $.profile) }}` — and is
   applied identically in all four tier loops (plus
   `private_dot_config/mise/config.toml.tmpl`, which must filter `[tools]`
   the same way the `[user_tools]` collision check does, or `mise install -y`
@@ -187,8 +187,8 @@ install tiers themselves:
   dispatcher fails loudly at render time rather than guessing.
 
 **Init-time data vs runtime guards.** Install-tier gating (what a machine
-*may* install) relies on the stored `profile`/`laptop`. Runtime checks that
-describe the *current session* deliberately stay runtime: the GUI tier's
+_may_ install) relies on the stored `profile`/`laptop`. Runtime checks that
+describe the _current session_ deliberately stay runtime: the GUI tier's
 `$WAYLAND_DISPLAY`/`$DISPLAY` check (additive on top of `profile` — a
 `standard` machine applying over SSH has no display right now and must skip
 GUI installs, not fail), `$SSH_CONNECTION` in `dot_zshrc` (per-login
@@ -241,7 +241,7 @@ The check code lives in `.chezmoitemplates/collision-check-lib` (helpers),
 (`~/.local/bin/dotprod-check`), so tiers and the manual command run identical
 code (tests/check_rendered.py asserts the rendered blocks are byte-identical).
 Partials, not a deployed script, because `run_onchange_before_*` runs before
-files deploy. Checks only *record* findings; tiers abort via
+files deploy. Checks only _record_ findings; tiers abort via
 `dotprod_abort_if_collisions`, `dotprod-check` reports and exits 1. Each finding
 carries its exact removal command; nothing is auto-removed, and `--fix` is
 interactive (TTY, y/N per command) and refuses under chezmoi.
@@ -269,12 +269,12 @@ be restricted (see [Install profiles](#install-profiles)).
 cleanup): add the entry to `.chezmoidata.toml`, then create a script named
 exactly after the TOML key:
 
-| Tier | Script path |
-|---|---|
-| `system_tools` | `.scripts/daemons/<tool>.sh` |
+| Tier                                       | Script path                     |
+| ------------------------------------------ | ------------------------------- |
+| `system_tools`                             | `.scripts/daemons/<tool>.sh`    |
 | `external_user_tools`, kind = `toolchains` | `.scripts/toolchains/<tool>.sh` |
 | `external_user_tools`, kind = `standalone` | `.scripts/standalone/<tool>.sh` |
-| `gui_apps` | `.scripts/gui/<app>.sh.tmpl` |
+| `gui_apps`                                 | `.scripts/gui/<app>.sh.tmpl`    |
 
 The dispatcher passes the TOML value to the script as `$1`. GUI scripts are
 always `.sh.tmpl` files (rendered through `chezmoi execute-template` before
@@ -381,8 +381,8 @@ render time).
   upgrade) and system-wide Flatpaks only when the profile has `sudo`,
   per-user Flatpaks, the bootstrap-installed `~/.local/bin/chezmoi`
   (`chezmoi upgrade`) and `~/.local/bin/mise` (`mise self-update`), `rustup
-  update` (+ cargo's zsh completions), `mise upgrade`, `sheldon lock
-  --update`. It's rendered per machine, so a no-sudo profile's copy contains
+update` (+ cargo's zsh completions), `mise upgrade`, `sheldon lock
+--update`. It's rendered per machine, so a no-sudo profile's copy contains
   no sudo commands at all. Each step skips itself (with a message) when its
   tool isn't installed; a failing step doesn't stop the rest, and the run
   ends with a per-step summary and exits 1 if anything failed. If you add an
@@ -444,7 +444,7 @@ binaries by version + sha256 (`tests/lib/common.sh`); installer scripts
 When adding a tier, data key or template, extend the matching check in
 `tests/` rather than relying on a manual apply. Gotcha:
 `chezmoi init/execute-template --promptBool/--promptChoice` are keyed by the
-prompt *text*, not the data key, so the tests read the prompt texts out of
+prompt _text_, not the data key, so the tests read the prompt texts out of
 `.chezmoi.toml.tmpl` (and assert the rendered answers) rather than
 hardcoding them. Arch isn't tested: the dispatchers have an arch branch, but
 the per-distro `[system_tools]` maps have no arch entries, so it fails
@@ -460,7 +460,7 @@ loudly by design.
   tab/split/window shortcuts so they don't conflict with Zellij's. Zellij's
   `[user_tools]` key is `"github:zellij-org/zellij"`, not bare `zellij`
   (aqua's static musl build can't load system fonts in the `zellij
-  terminal` desktop app), and its launcher is chezmoi-managed and points at
+terminal` desktop app), and its launcher is chezmoi-managed and points at
   mise's `latest` symlink — if Zellij's first-run setup offers to copy
   itself to `~/.local/bin`, decline; that copy never gets `czup` upgrades.
 - Tab completion UI is fzf-tab (Sheldon plugin, listed first in
@@ -471,10 +471,10 @@ loudly by design.
   directory preview — change eza flags there, not in two places. History
   Up/`k` search is Atuin's binding; don't rebind those keys after
   `atuin init`.
-- Ghostty, Helix, and Zellij share one theme, selected by `[theme] active`
-  in `.chezmoidata.toml`. Each `[themes.<key>.dark/light]` table spells out
-  every tool's own name for it (they differ, and look-alike names aren't
-  always the same palette), looked up through the fail-loudly
+- Ghostty, Helix, Zellij, and bat share one theme, selected by `[theme]
+active` in `.chezmoidata.toml`. Each `[themes.<key>.dark/light]` table
+  spells out every tool's own name for it (they differ, and look-alike names
+  aren't always the same palette), looked up through the fail-loudly
   `.chezmoitemplates/theme-name` partial. Change the theme there, never in
   the rendered configs. Zellij's `config.kdl` is only partly managed (a
   `modify_` template owns just its `theme`/`theme_dark`/`theme_light`
@@ -482,6 +482,14 @@ loudly by design.
   for everything but the theme, whose lines the next `chezmoi apply`
   rewrites. Helix 25.07.1
   has no light/dark switching, so it always gets the `dark` name.
+- bat themes that aren't built in come from `[bat_themes]` (pinned URL +
+  sha256), downloaded by `.chezmoiexternal.toml` to
+  `~/.config/bat/themes/<name>.tmTheme` — bat names a custom theme after its
+  file, so the key must match the `bat` name used in `[themes]`.
+  `run_onchange_after_15_build_bat_theme_cache.sh.tmpl` then runs `bat cache
+--build` and fails if a configured name doesn't exist. bat's cache only
+  works with the bat version that built it, so `czup` also rebuilds it right
+  after `mise upgrade`.
 - `SSH_AUTH_SOCK` in `dot_zshrc` points at Bitwarden's SSH agent whichever
   way Bitwarden was installed: it checks the three socket paths Bitwarden
   documents (Flatpak `~/.var/app/com.bitwarden.desktop/data/`, Snap
