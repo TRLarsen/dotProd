@@ -8,6 +8,8 @@
 #    the init prompts answered non-interactively.
 # 2. Checks the result: tools installed, a second apply is clean, and an
 #    interactive zsh starts without writing anything to stderr.
+# 3. Checks the machine-local ~/.zshrc.local hook: sourced last (so it can
+#    override the shared .zshrc), and never touched or adopted by chezmoi.
 set -euo pipefail
 profile="${1:?usage: integration-apply.sh <profile>}"
 : "${CHEZMOI_VERSION:?}"
@@ -44,6 +46,30 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" -t "v$CHEZMOI_VERS
     --promptBool "$laptop_prompt=false" --promptChoice "$profile_prompt=$profile"
 
 chezmoi="$HOME/.local/bin/chezmoi"
+# Profile discovery on a real user (the hint is first-init only, so the
+# detection run below uses a scratch --config with nothing stored; a second run
+# against the stored answers must stay quiet): no sudo for minimal, an admin-group
+# sudoer for headless/standard, and no display in the container (standard
+# gets one in the environment for this step only). Re-runs the real `chezmoi
+# init` with --promptDefaults (take every detected default), on a pty so the
+# explanation is printed, reading and writing a scratch config so the real one
+# is left alone.
+display=()
+[[ "$profile" == standard ]] && display=(WAYLAND_DISPLAY=wayland-ci)
+step "Profile discovery: a fresh init on this machine suggests \"$profile\""
+script -qec "env ${display[*]} '$chezmoi' init --promptDefaults --config '$HOME/detected.toml'" \
+    /dev/null </dev/null >"$HOME/detect.out" 2>&1 || fail "detection init failed: $(cat "$HOME/detect.out")"
+sed 's/^/  | /' "$HOME/detect.out"
+grep -q "suggesting \"$profile\"" "$HOME/detect.out" || fail "init did not explain a \"$profile\" suggestion"
+grep -Eq "^[[:space:]]*profile[[:space:]]*=[[:space:]]*\"$profile\"[[:space:]]*$" "$HOME/detected.toml" ||
+    fail "init --promptDefaults chose a different profile: $(cat "$HOME/detected.toml")"
+
+step "Re-running init against a stored profile keeps it and prints no hint"
+script -qec "env ${display[*]} '$chezmoi' init --promptDefaults --config '$HOME/detected.toml'" \
+    /dev/null </dev/null >"$HOME/detect2.out" 2>&1 || fail "second init failed: $(cat "$HOME/detect2.out")"
+! grep -q "Install profile detection" "$HOME/detect2.out" || fail "init repeated the detection hint on an existing machine"
+grep -Eq "^[[:space:]]*profile[[:space:]]*=[[:space:]]*\"$profile\"" "$HOME/detected.toml" || fail "second init changed the stored profile"
+
 step "Machine-local config written by init"
 "$chezmoi" cat-config
 "$chezmoi" data --format json | grep -Eq "\"profile\": \"$profile\"" ||
@@ -66,13 +92,16 @@ step "A second chezmoi apply succeeds and leaves nothing to change"
 # setup noise (sheldon cloning its plugins on first use), so it only has to
 # succeed; the second start is the steady state every later shell sees and
 # must write nothing to stderr.
+# $1 = stderr file, $2 = command for zsh -c (default: exit; must not
+# contain single quotes).
 zsh_start() {
-    script -qec "env ZELLIJ=0 TERM=xterm-256color zsh -i -c exit 2>'$1'" /dev/null </dev/null
+    script -qec "env ZELLIJ=0 TERM=xterm-256color zsh -i -c '${2:-exit}' 2>'$1'" /dev/null </dev/null
 }
 step "Interactive zsh, first start (one-time setup output allowed)"
 zsh_start "$HOME/zsh-first.err" || fail "first interactive zsh exited non-zero: $(cat "$HOME/zsh-first.err")"
 sed 's/^/  stderr: /' "$HOME/zsh-first.err"
 
+# No ~/.zshrc.local exists yet, so this also proves its absence is silent.
 step "Interactive zsh, second start (must print nothing to stderr)"
 zsh_start "$HOME/zsh.err" || fail "interactive zsh exited non-zero: $(cat "$HOME/zsh.err")"
 if [[ -s "$HOME/zsh.err" ]]; then
@@ -81,3 +110,39 @@ if [[ -s "$HOME/zsh.err" ]]; then
     fail "interactive zsh startup is not clean on profile=$profile"
 fi
 echo "ok: interactive zsh startup is clean"
+
+step "Machine-local ~/.zshrc.local is sourced last and left alone by chezmoi"
+# Overrides EDITOR (set mid-file) and the gitclean alias (defined at the very
+# end of the shared .zshrc), so the values seen in the shell prove the local
+# file ran after both, i.e. that the hook wasn't moved above the last settings.
+cat >"$HOME/.zshrc.local" <<'EOF'
+export EDITOR=dotprod-local-editor
+alias gitclean='echo dotprod-local-gitclean'
+dotprod_local_marker=sourced
+EOF
+local_orig="$(<"$HOME/.zshrc.local")"
+# shellcheck disable=SC2016 # Expanded by the inner zsh, not here.
+zsh_start "$HOME/zsh-local.err" 'print -r -- "$dotprod_local_marker:$EDITOR:$aliases[gitclean]" >"$HOME/zsh-local.out"' ||
+    fail "interactive zsh exited non-zero with ~/.zshrc.local present: $(cat "$HOME/zsh-local.err")"
+if [[ -s "$HOME/zsh-local.err" ]]; then
+    sed 's/^/  | /' "$HOME/zsh-local.err" >&2
+    fail "interactive zsh wrote to stderr with ~/.zshrc.local present"
+fi
+got="$(cat "$HOME/zsh-local.out")"
+want="sourced:dotprod-local-editor:echo dotprod-local-gitclean"
+[[ "$got" == "$want" ]] ||
+    fail "expected ~/.zshrc.local to be sourced after the shared .zshrc (marker:EDITOR:gitclean = '$want', got '$got')"
+echo "ok: sourced, and it overrides both an early and the last setting of the shared .zshrc"
+
+"$chezmoi" apply --no-tty
+# (No cmp/diff: Fedora's baseline has no diffutils.)
+[[ -f "$HOME/.zshrc.local" && "$(<"$HOME/.zshrc.local")" == "$local_orig" ]] ||
+    fail "chezmoi apply modified or removed ~/.zshrc.local"
+if "$chezmoi" managed | grep -qxF .zshrc.local; then fail "chezmoi manages ~/.zshrc.local"; fi
+# .chezmoiignore lists it, so even an explicit `chezmoi add` must not pull
+# it into the (shared) source state.
+"$chezmoi" add --no-tty "$HOME/.zshrc.local" 2>&1 | sed 's/^/  chezmoi add: /'
+if find "$src" -name '*zshrc.local*' | grep -q .; then
+    fail "chezmoi add copied ~/.zshrc.local into the source state: $(find "$src" -name '*zshrc.local*')"
+fi
+echo "ok: chezmoi apply left it unchanged, and it is neither managed nor addable"
