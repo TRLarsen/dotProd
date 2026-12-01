@@ -7,5 +7,21 @@ README.md
 CLAUDE.md
 LICENSE
 
+# Test suite (run by .github/workflows/ci.yml, or locally via tests/run.sh).
+# Repo-only, like the docs above. (.github/ needs no entry: chezmoi already
+# ignores every dot-prefixed source path that isn't a .chezmoi* file.)
+tests
+
+# Machine-local zsh overrides, sourced at the end of ~/.zshrc. Never part
+# of the shared state: ignoring it also makes an accidental
+# `chezmoi add ~/.zshrc.local` a no-op instead of committing it to the repo.
+.zshrc.local
+
 # Reference file, not meant to be deployed to $HOME.
 prefs.js
+
+# Desktop launchers are meaningless without a desktop; gated on the same
+# [profiles] `gui` capability as the [gui_apps] tier.
+{{ if not (index .profiles .profile "gui") }}
+.local/share/applications/dev.zellij.Zellij.desktop
+{{ end }}

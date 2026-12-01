@@ -7,8 +7,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `dotProd` is a declarative dotfiles / machine-bootstrapping system built on
 [chezmoi](https://www.chezmoi.io/) and [mise](https://mise.jdx.dev/). It takes a
 blank Linux machine to a fully configured dev environment. It is **not an
-application** — there is no build, test, or lint suite to run. Changes are
-validated by applying them with chezmoi (dry-run) and reasoning about the
+application** — there is no build step. Changes are validated by the test
+suite in `tests/` (lint, data invariants, a render matrix and real
+container applies — see [Testing / CI](#testing--ci)), which CI runs on
+every PR, plus applying them with chezmoi (dry-run) and reasoning about the
 generated shell.
 
 The README.md is thorough and authoritative on intent — read it if unsure
@@ -107,6 +109,15 @@ opt-in personalization tier layered on top:
    there. Omitting `profiles` means "every profile", same default as
    everywhere else that partial is used.
 
+`run_after_80_source_remote_ssh.sh` switches this repo's own `origin` from
+the HTTPS URL the README bootstrap clones (a fresh machine has no SSH key
+yet) to SSH, once a key exists and a `git ls-remote` over SSH succeeds. If
+GitHub's host key isn't known yet, it adds the keys GitHub publishes at
+`api.github.com/meta` rather than trusting the first connection. It's a
+silent no-op when origin isn't a github.com HTTPS URL or no key exists, and
+it prints a one-line note (retrying every apply) when a key exists but SSH
+doesn't work yet.
+
 `run_after_90_integrations.sh` runs last and handles cross-tool glue that
 doesn't fit the tiered model (currently: symlinking the system LLDB debug
 adapter to `~/.local/bin/lldb-dap` for Helix).
@@ -120,7 +131,25 @@ others — university lab, coworker's machine — must work with **no sudo**).
 Like `laptop`, `profile` is machine-local data from `.chezmoi.toml.tmpl`
 (`promptChoiceOnce`, not `promptBoolOnce` — it validates the answer against
 the three-item choice list instead of accepting anything, so a typo can't
-silently produce an unrecognized profile). Unlike `requires = "laptop"`
+silently produce an unrecognized profile). Its default is **discovered**,
+not hardcoded: `.chezmoi.toml.tmpl` detects the `sudo` capability (`sudo` on
+PATH and root or in a sudo/wheel/admin group — `id -Gn` run behind `|| true`
+because `output` aborts the template on failure) and the `gui` capability
+(display env var or a `.desktop` file in `/usr/share/{wayland-,x}sessions`),
+maps them via a `$profileFor` table to a suggested profile, and prints why to
+a TTY on the first init only (no stored `profile` yet — checked with
+`hasKey . "profile"`; the hint is also gated on stdin being a TTY while
+chezmoi's prompts use `/dev/tty`, so under `curl ... | sh -s -- init` the
+default shows without the explanation, an accepted limitation). Root without
+`sudo` on PATH is suggested `minimal`, because the dispatchers call a literal
+`sudo`. The explanatory comments in `.chezmoi.toml.tmpl` are Go-template
+comments so they stay out of every machine's rendered config. The user still
+confirms. The prompt TEXT stays static because
+`--promptChoice` is keyed by it; `tests/check_invariants.py` checks
+`$profileFor` against `[profiles]`, and `tests/detect.sh` checks the
+suggestions. To re-pick on an existing machine: `chezmoi init --prompt`
+(re-asks with the detected default but without the hint; `--promptDefaults`
+accepts the detected default). Unlike `requires = "laptop"`
 (which only gates the opt-in `[personal]` layer), `profile` gates the four
 install tiers themselves:
 
@@ -130,7 +159,11 @@ install tiers themselves:
   of the existing display-server runtime check). This is a capability table,
   not a hardcoded name check, specifically so that adding a fourth profile
   later — or a new capability dimension — is a pure data change; none of the
-  four dispatcher scripts need editing.
+  four dispatcher scripts need editing. The `[profiles]` keys are the **only**
+  definition of the profile names: `.chezmoi.toml.tmpl` reads them from
+  `.chezmoidata.toml` for the `chezmoi init` prompt choices, `entry-in-profile`
+  treats a missing `profiles` key as "every profile" without listing names, and
+  the test suite derives its profile matrix from the same table.
 - Individual entries in any tier can further restrict themselves with a
   `profiles = [...]` key (e.g. `rust = { version = "stable", kind =
   "toolchains", profiles = ["standard", "headless"] }`) for cases the
@@ -153,13 +186,36 @@ install tiers themselves:
   machine's stored `profile` doesn't match a key in `[profiles]`, each
   dispatcher fails loudly at render time rather than guessing.
 
+**Init-time data vs runtime guards.** Install-tier gating (what a machine
+*may* install) relies on the stored `profile`/`laptop`. Runtime checks that
+describe the *current session* deliberately stay runtime: the GUI tier's
+`$WAYLAND_DISPLAY`/`$DISPLAY` check (additive on top of `profile` — a
+`standard` machine applying over SSH has no display right now and must skip
+GUI installs, not fail), `$SSH_CONNECTION` in `dot_zshrc` (per-login
+EDITOR/ssh-agent choice, which init-time data can't know), and `command -v`
+gates (they test whether software is actually present, which no stored answer
+can promise). None were changed.
+
 ### Execution order
 
 Chezmoi runs scripts in lexical order of their `run_*` prefix
-(`before_01` → `before_02` → `before_03` → `after_10` → `after_20` →
-`after_90`), so system packages exist before toolchains, toolchains before
-mise, mise before GUI apps, and everything before the personalization and
-final integrations passes. `onchange` scripts are hashed by chezmoi and only
+(`before_00` → `before_01` → `before_02` → `before_03` → `after_10` →
+`after_20` → `after_90`), so the system is fully upgraded before anything is
+installed, system packages exist before toolchains, toolchains before mise,
+mise before GUI apps, and everything before the personalization and final
+integrations passes.
+
+`run_once_before_00_upgrade_system.sh.tmpl` upgrades every installed system
+package on a machine's **first** apply only (sudo profiles), using the same
+per-distro commands as `dotprod-update`
+(`.chezmoitemplates/system-upgrade-commands`; edit them there, for both).
+Installing onto an out-of-date image otherwise upgrades packages piecemeal
+and can leave siblings mismatched: on Fedora 44, `dnf install` upgraded
+libzstd but not the zstd CLI, which then refused to run. It decides "first
+apply" by whether mise is installed yet (the 02 tier installs it), so adding
+or editing the script never triggers a full upgrade on an existing machine;
+`czup` keeps those current. As a `run_once_` script, chezmoi re-runs it only
+when its rendered content changes, and that gate makes such re-runs no-ops. `onchange` scripts are hashed by chezmoi and only
 re-run when their content (or, for the mise script, the `Hash: {{ printf
 "%s|%s" (.user_tools | toJson) .profile | sha256sum }}` comment, which also
 covers `.profile` so switching a machine's profile re-triggers the collision
@@ -179,6 +235,28 @@ the whole pipeline** rather than silently shadowing it. When adding a tool to
 `[user_tools]`, keep this in mind — don't also install it via
 `[system_tools]`.
 
+The check code lives in `.chezmoitemplates/collision-check-lib` (helpers),
+`collision-check-user-tools` and `collision-check-gui-apps`, included into the
+02 and 03 tiers **and** into `private_dot_local/bin/executable_dotprod-check.tmpl`
+(`~/.local/bin/dotprod-check`), so tiers and the manual command run identical
+code (tests/check_rendered.py asserts the rendered blocks are byte-identical).
+Partials, not a deployed script, because `run_onchange_before_*` runs before
+files deploy. Checks only *record* findings; tiers abort via
+`dotprod_abort_if_collisions`, `dotprod-check` reports and exits 1. Each finding
+carries its exact removal command; nothing is auto-removed, and `--fix` is
+interactive (TTY, y/N per command) and refuses under chezmoi.
+
+The `[gui_apps]` tier (03) runs the GUI half before installing: a Flatpak entry
+collides with its Snap, a non-Snap/non-Flatpak binary on `$PATH`, a native
+`/usr/share/applications/<flatpak-id>.desktop`, or an `other_flatpaks` ID; a
+`native = true` entry with its Snap (default: the key) only; it gets no
+Flatpak probe by default because no Flatpak ID can be derived from the key, so
+opt in with `other_flatpaks` on the entry; custom-script entries
+are not probed. Entries are validated/normalized by the `gui-app-spec` partial:
+a plain Flatpak-ID string, or a table with exactly one of `flatpak = "<id>"` /
+`native = true`, plus optional `snap`, `bins`, `other_flatpaks`, `profiles`
+(defaults derive from the app key; unknown keys fail the render).
+
 ## Extending the system
 
 **Standard package** (apt/dnf/pacman package with no special install logic,
@@ -196,12 +274,14 @@ exactly after the TOML key:
 | `system_tools` | `.scripts/daemons/<tool>.sh` |
 | `external_user_tools`, kind = `toolchains` | `.scripts/toolchains/<tool>.sh` |
 | `external_user_tools`, kind = `standalone` | `.scripts/standalone/<tool>.sh` |
-| `gui_apps` | `.scripts/gui/<app>.sh` or `.scripts/gui/<app>.sh.tmpl` |
+| `gui_apps` | `.scripts/gui/<app>.sh.tmpl` |
 
-The dispatcher passes the TOML value to the script as `$1`. GUI scripts may
-be `.tmpl` files (rendered through `chezmoi execute-template` before
-execution) if they need OS conditionals — see `.scripts/gui/ghostty.sh.tmpl`
-for the pattern (checks `.chezmoi.osRelease.id` for ubuntu/debian vs fedora).
+The dispatcher passes the TOML value to the script as `$1`. GUI scripts are
+always `.sh.tmpl` files (rendered through `chezmoi execute-template` before
+execution — the GUI dispatcher only looks for that name, a plain `.sh` would
+be silently ignored), so they can use OS conditionals — see
+`.scripts/gui/ghostty.sh.tmpl` for the pattern (checks
+`.chezmoi.osRelease.id` for ubuntu/debian vs fedora).
 Every script should be idempotent: check `command -v <tool>` (or equivalent)
 before doing work, and `set -euo pipefail` at the top. `system_tools` daemon
 scripts are the exception to the skip-if-present rule: the dispatcher runs
@@ -235,6 +315,22 @@ commented out of `[gui_apps]`/`[system_tools]`). Follow
 co-locate any non-script assets it needs (e.g. its `user.js`) in the same
 `.scripts/personal/<app>/` directory.
 
+**Machine-local shell settings** (untracked, one-machine-only tweaks: a work
+proxy, an extra `PATH` entry, a host-specific alias) go in `~/.zshrc.local`
+on that machine, not in this repo. `dot_zshrc` sources it as its very last
+statement, only if it's readable, so it overrides anything shared. chezmoi
+never owns it — there's no source file for it, there's no `exact_` on
+`$HOME`, and `.chezmoiignore` lists it so even `chezmoi add ~/.zshrc.local`
+is a no-op (keep it that way; `tests/check_managed.sh` and the integration
+test assert it). Keep that hook last in `dot_zshrc`: anything added after it
+can't be overridden locally. Settings the shared `.zshrc` consumes during
+startup (e.g. `ZELLIJ_AUTO_ATTACH` for Zellij's auto-start) are too late
+there and belong in the also-unmanaged `~/.zshenv`. This is deliberately a
+different mechanism from `[personal]`/`requires`: those are declarative,
+tracked in git, and apply on every machine they match; `~/.zshrc.local` is
+the untracked escape hatch. A tweak that shows up on several machines, or
+one that a whole machine class needs, belongs in the repo instead.
+
 ## Chezmoi file-naming conventions in this repo
 
 - `dot_zshrc` → deploys to `~/.zshrc`.
@@ -259,18 +355,100 @@ render time).
 
 ## Useful local commands
 
+- `dotprod-check [--fix]` — report (and with `--fix`, interactively offer to
+  remove) installs that collide with `[user_tools]`/`[gui_apps]`; installs nothing.
+  Deploy alone with `chezmoi apply ~/.local/bin/dotprod-check`.
 - `chezmoi diff` — preview what `apply` would change against `$HOME`, without
   touching anything.
 - `chezmoi apply -v` — apply the source state, verbose.
 - `chezmoi execute-template < path/to/file.tmpl` — render a single template
   standalone (useful for checking Go-template syntax without a full apply).
 - `shfmt -w -i 4 <script>` — format shell scripts (shfmt is itself declared
-  as a `system_tools` dependency; recent history shows it's the formatter of
-  record for this repo's `.sh`/`.sh.tmpl` files).
+  as a `system_tools` dependency, and is the formatter of record for this
+  repo's plain `.sh` scripts — CI enforces it. It can't parse `.sh.tmpl`
+  files; those are shellchecked after rendering instead).
+- `tests/run.sh <lint|invariants|render|integration|all>` — the CI test
+  suite, locally (see [Testing / CI](#testing--ci)).
 - `czap` (zsh function defined in `dot_zshrc`) — on a machine with this repo
   applied, runs `chezmoi apply` and reloads the shell.
-- `czup` (same file) — upgrades mise tools and the rust toolchain, then
-  reloads the shell.
+- `czup` (same file) — runs `dotprod-update` (args passed through), then
+  reloads the shell if it succeeded.
+- `dotprod-update [--dry-run] [--no-system]` — deployed from
+  `private_dot_local/bin/executable_dotprod-update.tmpl` to
+  `~/.local/bin/dotprod-update`; upgrades everything the tiers installed:
+  system packages (dnf/apt-get/pacman, from the per-distro commands in
+  `.chezmoitemplates/system-upgrade-commands`, shared with the first-apply
+  upgrade) and system-wide Flatpaks only when the profile has `sudo`,
+  per-user Flatpaks, the bootstrap-installed `~/.local/bin/chezmoi`
+  (`chezmoi upgrade`) and `~/.local/bin/mise` (`mise self-update`), `rustup
+  update` (+ cargo's zsh completions), `mise upgrade`, `sheldon lock
+  --update`. It's rendered per machine, so a no-sudo profile's copy contains
+  no sudo commands at all. Each step skips itself (with a message) when its
+  tool isn't installed; a failing step doesn't stop the rest, and the run
+  ends with a per-step summary and exits 1 if anything failed. If you add an
+  install mechanism that has its own updater, add a step there.
+
+## Testing / CI
+
+`.github/workflows/ci.yml` runs the suite in `tests/` on every PR; all of
+its logic lives in `tests/` so it runs the same locally via `tests/run.sh`
+(podman or docker; never touches `~/.config/chezmoi` or `$HOME` — host-side
+chezmoi calls use a throwaway config/state, and applies happen only in
+disposable containers). Branch protection requires the single **`ci-gate`**
+check, which passes only when every required job passed:
+
+- **lint** — shellcheck (`--severity=style`) + `shfmt -d -i 4` on every plain
+  shell script, `zsh -n dot_zshrc`, TOML parse.
+- **invariants** — `tests/check_invariants.py`: rules the dispatchers rely
+  on but don't enforce (every `profiles = [...]` names a `[profiles]` key;
+  per-distro `[system_tools]` tables cover
+  fedora/ubuntu/debian; every installer script exists and every script maps
+  to an entry; `[user_tools]` bins are unique and don't collide with
+  `[system_tools]`; `npm:`/`pipx:`/`cargo:` tools only appear on profiles
+  that also get node/uv/rust; `requires` names a real machine-local key;
+  ...). Plus `tests/check_managed.sh`: `chezmoi managed` never includes
+  repo-only files (README/CLAUDE/LICENSE, `tests/`, `.github/`) or
+  `~/.zshrc.local`.
+- **render (fedora/ubuntu/debian)** — inside each distro's container, render
+  every `*.tmpl` for each profile × laptop answer (`.chezmoi.toml.tmpl` via
+  `execute-template --init`), `bash -n` + shellcheck (`--severity=warning`)
+  the rendered shell, then `tests/check_rendered.py` re-derives from the
+  data what each tier should do and checks the rendered dispatchers agree
+  (incl. mise `[tools]` == the `MISE_TOOLS` collision array). Also checks
+  every package the rendered `$PKG_MANAGER` lines would install (system
+  tools + native GUI apps) resolves in that distro's repos.
+- **integration (<distro>, minimal)** — real `chezmoi init --apply` via
+  the README bootstrap, as a non-root user **without sudo**, then a second
+  apply + `chezmoi verify`, `mise ls --missing`, and an interactive zsh
+  (on a pty) that must print nothing to stderr; then it drops a
+  `~/.zshrc.local` and asserts it's sourced after the shared `.zshrc` (its
+  `EDITOR` wins), still nothing on stderr, and that `chezmoi apply`/`add`
+  leave it alone.
+
+- **integration (<distro>, headless|standard)** — the same, with
+  passwordless sudo and no display (the GUI tier skips itself). The
+  containers have no systemd, so a logging no-op `systemctl` stands in.
+
+Every job above is required: `ci-gate` needs all of them, and none is
+`continue-on-error`. The integration jobs install the `latest` upstream
+release of many tools, so an upstream release can break them (and every
+PR) with no repo change -- an accepted tradeoff for catching drift early;
+the fix is a PR that pins the offending tool in `.chezmoidata.toml`. The
+workflow also runs weekly and on demand (`schedule`/`workflow_dispatch`),
+so drift shows up even when no PR is open; there is no `push` trigger
+(PRs into main are required). What is pinned: GitHub
+actions and distro images by tag, the CI's chezmoi/shellcheck/shfmt
+binaries by version + sha256 (`tests/lib/common.sh`); installer scripts
+(`get.chezmoi.io`, `mise.run`, rustup, ...) are fetched live.
+
+When adding a tier, data key or template, extend the matching check in
+`tests/` rather than relying on a manual apply. Gotcha:
+`chezmoi init/execute-template --promptBool/--promptChoice` are keyed by the
+prompt *text*, not the data key, so the tests read the prompt texts out of
+`.chezmoi.toml.tmpl` (and assert the rendered answers) rather than
+hardcoding them. Arch isn't tested: the dispatchers have an arch branch, but
+the per-distro `[system_tools]` maps have no arch entries, so it fails
+loudly by design.
 
 ## Editor/tooling notes relevant to config changes
 
@@ -279,7 +457,12 @@ render time).
   markdown, and expects `auto-format = true` for c/cpp/rust/markdown.
 - Zellij is the terminal multiplexer; Ghostty's config
   (`private_dot_config/ghostty/config`) deliberately unbinds its own
-  tab/split/window shortcuts so they don't conflict with Zellij's.
+  tab/split/window shortcuts so they don't conflict with Zellij's. Zellij's
+  `[user_tools]` key is `"github:zellij-org/zellij"`, not bare `zellij`
+  (aqua's static musl build can't load system fonts in the `zellij
+  terminal` desktop app), and its launcher is chezmoi-managed and points at
+  mise's `latest` symlink — if Zellij's first-run setup offers to copy
+  itself to `~/.local/bin`, decline; that copy never gets `czup` upgrades.
 - Tab completion UI is fzf-tab (Sheldon plugin, listed first in
   `private_dot_config/sheldon/plugins.toml` so it loads before widget-wrapping
   plugins). Completion colors come from `LS_COLORS` (the same source eza
@@ -288,6 +471,11 @@ render time).
   directory preview — change eza flags there, not in two places. History
   Up/`k` search is Atuin's binding; don't rebind those keys after
   `atuin init`.
-- SSH agent socket in `dot_zshrc` currently points at the Bitwarden Flatpak
-  path (`~/.var/app/com.bitwarden.desktop/...`); there are commented-out
-  alternates for the Snap path if that ever needs to change back.
+- `SSH_AUTH_SOCK` in `dot_zshrc` points at Bitwarden's SSH agent whichever
+  way Bitwarden was installed: it checks the three socket paths Bitwarden
+  documents (Flatpak `~/.var/app/com.bitwarden.desktop/data/`, Snap
+  `~/snap/bitwarden/<rev>/`, native `~/`, each `.bitwarden-ssh-agent.sock`)
+  and uses the newest one that's actually a socket. It's left unset when
+  none exists, and the whole block is skipped inside SSH sessions so `ssh -A`
+  forwarding wins. A machine that wants a different agent can override
+  `SSH_AUTH_SOCK` in `~/.zshrc.local`.
