@@ -16,6 +16,12 @@ No X-Zellij-Installed / X-Zellij-Fingerprint marker on purpose: Zellij only
 auto-repairs or rewrites a launcher whose marker is intact, so without one it
 treats this file as the user's and leaves it alone. Only deployed on profiles
 with gui = true (see .chezmoiignore).
+
+Skipping Zellij's setup also skips the icons it installs, so the
+Icon=dev.zellij.Zellij PNGs are committed under
+private_dot_local/private_share/icons/hicolor/ (exported from 0.46.1 by
+`zellij setup --install-desktop-entry` into a scratch XDG_DATA_HOME; beware
+that command also copies the binary to the real ~/.local/bin).
 */ -}}
 {{- $zellij := joinPath .chezmoi.homeDir ".local/share/mise/installs/github-zellij-org-zellij/latest/zellij" -}}
 [Desktop Entry]
