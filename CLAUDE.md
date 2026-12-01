@@ -199,10 +199,23 @@ can promise). None were changed.
 ### Execution order
 
 Chezmoi runs scripts in lexical order of their `run_*` prefix
-(`before_01` → `before_02` → `before_03` → `after_10` → `after_20` →
-`after_80` → `after_90`), so system packages exist before toolchains,
-toolchains before mise, mise before GUI apps, and everything before the
-personalization, source-remote and final integrations passes. `onchange` scripts are hashed by chezmoi and only
+(`before_00` → `before_01` → `before_02` → `before_03` → `after_10` →
+`after_20` → `after_90`), so the system is fully upgraded before anything is
+installed, system packages exist before toolchains, toolchains before mise,
+mise before GUI apps, and everything before the personalization and final
+integrations passes.
+
+`run_once_before_00_upgrade_system.sh.tmpl` upgrades every installed system
+package on a machine's **first** apply only (sudo profiles), using the same
+per-distro commands as `dotprod-update`
+(`.chezmoitemplates/system-upgrade-commands`; edit them there, for both).
+Installing onto an out-of-date image otherwise upgrades packages piecemeal
+and can leave siblings mismatched: on Fedora 44, `dnf install` upgraded
+libzstd but not the zstd CLI, which then refused to run. It decides "first
+apply" by whether mise is installed yet (the 02 tier installs it), so adding
+or editing the script never triggers a full upgrade on an existing machine;
+`czup` keeps those current. As a `run_once_` script, chezmoi re-runs it only
+when its rendered content changes, and that gate makes such re-runs no-ops. `onchange` scripts are hashed by chezmoi and only
 re-run when their content (or, for the mise script, the `Hash: {{ printf
 "%s|%s" (.user_tools | toJson) .profile | sha256sum }}` comment, which also
 covers `.profile` so switching a machine's profile re-triggers the collision
@@ -221,6 +234,28 @@ system-package version of a mise-managed tool is found, the script **aborts
 the whole pipeline** rather than silently shadowing it. When adding a tool to
 `[user_tools]`, keep this in mind — don't also install it via
 `[system_tools]`.
+
+The check code lives in `.chezmoitemplates/collision-check-lib` (helpers),
+`collision-check-user-tools` and `collision-check-gui-apps`, included into the
+02 and 03 tiers **and** into `private_dot_local/bin/executable_dotprod-check.tmpl`
+(`~/.local/bin/dotprod-check`), so tiers and the manual command run identical
+code (tests/check_rendered.py asserts the rendered blocks are byte-identical).
+Partials, not a deployed script, because `run_onchange_before_*` runs before
+files deploy. Checks only *record* findings; tiers abort via
+`dotprod_abort_if_collisions`, `dotprod-check` reports and exits 1. Each finding
+carries its exact removal command; nothing is auto-removed, and `--fix` is
+interactive (TTY, y/N per command) and refuses under chezmoi.
+
+The `[gui_apps]` tier (03) runs the GUI half before installing: a Flatpak entry
+collides with its Snap, a non-Snap/non-Flatpak binary on `$PATH`, a native
+`/usr/share/applications/<flatpak-id>.desktop`, or an `other_flatpaks` ID; a
+`native = true` entry with its Snap (default: the key) only; it gets no
+Flatpak probe by default because no Flatpak ID can be derived from the key, so
+opt in with `other_flatpaks` on the entry; custom-script entries
+are not probed. Entries are validated/normalized by the `gui-app-spec` partial:
+a plain Flatpak-ID string, or a table with exactly one of `flatpak = "<id>"` /
+`native = true`, plus optional `snap`, `bins`, `other_flatpaks`, `profiles`
+(defaults derive from the app key; unknown keys fail the render).
 
 ## Extending the system
 
@@ -320,6 +355,9 @@ render time).
 
 ## Useful local commands
 
+- `dotprod-check [--fix]` — report (and with `--fix`, interactively offer to
+  remove) installs that collide with `[user_tools]`/`[gui_apps]`; installs nothing.
+  Deploy alone with `chezmoi apply ~/.local/bin/dotprod-check`.
 - `chezmoi diff` — preview what `apply` would change against `$HOME`, without
   touching anything.
 - `chezmoi apply -v` — apply the source state, verbose.
@@ -338,8 +376,9 @@ render time).
 - `dotprod-update [--dry-run] [--no-system]` — deployed from
   `private_dot_local/bin/executable_dotprod-update.tmpl` to
   `~/.local/bin/dotprod-update`; upgrades everything the tiers installed:
-  system packages (dnf/apt-get/pacman, from a per-distro lookup table in the
-  template) and system-wide Flatpaks only when the profile has `sudo`,
+  system packages (dnf/apt-get/pacman, from the per-distro commands in
+  `.chezmoitemplates/system-upgrade-commands`, shared with the first-apply
+  upgrade) and system-wide Flatpaks only when the profile has `sudo`,
   per-user Flatpaks, the bootstrap-installed `~/.local/bin/chezmoi`
   (`chezmoi upgrade`) and `~/.local/bin/mise` (`mise self-update`), `rustup
   update` (+ cargo's zsh completions), `mise upgrade`, `sheldon lock
@@ -418,7 +457,12 @@ loudly by design.
   markdown, and expects `auto-format = true` for c/cpp/rust/markdown.
 - Zellij is the terminal multiplexer; Ghostty's config
   (`private_dot_config/ghostty/config`) deliberately unbinds its own
-  tab/split/window shortcuts so they don't conflict with Zellij's.
+  tab/split/window shortcuts so they don't conflict with Zellij's. Zellij's
+  `[user_tools]` key is `"github:zellij-org/zellij"`, not bare `zellij`
+  (aqua's static musl build can't load system fonts in the `zellij
+  terminal` desktop app), and its launcher is chezmoi-managed and points at
+  mise's `latest` symlink — if Zellij's first-run setup offers to copy
+  itself to `~/.local/bin`, decline; that copy never gets `czup` upgrades.
 - Tab completion UI is fzf-tab (Sheldon plugin, listed first in
   `private_dot_config/sheldon/plugins.toml` so it loads before widget-wrapping
   plugins). Completion colors come from `LS_COLORS` (the same source eza
