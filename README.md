@@ -245,9 +245,11 @@ palette). A missing entry fails `chezmoi apply` loudly instead of silently
 falling back to a tool's default. Ghostty and Zellij switch between the
 `light` and `dark` names automatically; Helix (25.07.1) always uses `dark`.
 
-Set the theme here rather than in each tool's own settings: Zellij's
-settings screen writes into `config.kdl`, which the next `chezmoi apply`
-reverts.
+Set the theme here rather than in each tool's own settings. Only the theme
+lines of Zellij's `config.kdl` are managed (via a `modify_` template); the
+rest of the file is Zellij's, so its settings screen (`Ctrl o`, `c`) works
+for everything else. A theme picked there is reverted by the next
+`chezmoi apply`.
 
 ### 5. Machine-Local Shell Settings (`~/.zshrc.local`)
 
