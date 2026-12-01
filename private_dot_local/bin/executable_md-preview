@@ -12,7 +12,7 @@ TARGET_HTML="$HOME/preview.html"
 BODY=$(comrak --gfm "$1")
 
 # 2. Inject into a perfectly padded HTML template with integrated script assets
-cat <<EOF > "$TARGET_HTML"
+cat <<EOF >"$TARGET_HTML"
 <!DOCTYPE html>
 <html>
 <head>
@@ -80,7 +80,7 @@ $BODY
     
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" 
-            onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+            onload="renderMathInElement(document.body, {delimiters:[{left:'\$\$',right:'\$\$',display:true},{left:'\$',right:'\$',display:false}]});"></script>
             
     <script>
         const ICONS = {
