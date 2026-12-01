@@ -34,16 +34,13 @@
 set -euo pipefail
 
 {{- $os := .chezmoi.osRelease.id }}
-{{- /* Per-distro system upgrade commands, run in order. Same distro set as
-       the 01 tier's package-manager switch. A distro missing here is only an
-       error on a sudo profile, and only for the system step (it fails at run
-       time and the summary reports it) -- the user-space steps still work on,
-       e.g., a RHEL-family university machine on "minimal". */}}
-{{- $systemUpgrade := dict
-    "fedora" (list "sudo dnf upgrade --refresh -y")
-    "ubuntu" (list "sudo apt-get update" "sudo apt-get upgrade -y")
-    "debian" (list "sudo apt-get update" "sudo apt-get upgrade -y")
-    "arch" (list "sudo pacman -Syu --noconfirm") }}
+{{- /* Per-distro system upgrade commands, run in order, shared with the
+       first-apply upgrade (.chezmoitemplates/system-upgrade-commands). A
+       distro with none is only an error on a sudo profile, and only for the
+       system step (it fails at run time and the summary reports it) -- the
+       user-space steps still work on, e.g., a RHEL-family university machine
+       on "minimal". */}}
+{{- $systemUpgrade := includeTemplate "system-upgrade-commands" $os | trim }}
 
 usage() {
     cat <<'EOF'
@@ -148,12 +145,12 @@ system_packages() {
     fi
 {{- if not $sudo }}
     skip "profile \"{{ .profile }}\" has no sudo"
-{{- else }}{{- if hasKey $systemUpgrade $os }}
-{{- range (index $systemUpgrade $os) }}
+{{- else }}{{- if $systemUpgrade }}
+{{- range splitList "\n" $systemUpgrade }}
     run {{ . }} || return
 {{- end }}
 {{- else }}
-    echo "  ❌ Unsupported operating system \"{{ $os }}\": no system upgrade command for it in dotprod-update's table (private_dot_local/bin/executable_dotprod-update.tmpl)." >&2
+    echo "  ❌ Unsupported operating system \"{{ $os }}\": no system upgrade commands for it in .chezmoitemplates/system-upgrade-commands." >&2
     return 1
 {{- end }}
 {{- end }}

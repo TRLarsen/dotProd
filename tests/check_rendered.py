@@ -21,6 +21,19 @@ repo, distro, rendered = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
 data = tomllib.loads((repo / ".chezmoidata.toml").read_text())
 SOURCE_DIR = "/src"  # where the container mounts the repo (.chezmoi.sourceDir)
 
+# What .chezmoitemplates/system-upgrade-commands should render per distro,
+# checked in both of its users (the first-apply upgrade and dotprod-update).
+_APT_UPGRADE = [
+    "sudo apt-get update",
+    "sudo env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y"
+    " -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold",
+]
+SYSTEM_UPGRADE = {
+    "fedora": ["sudo dnf upgrade --refresh -y"],
+    "ubuntu": _APT_UPGRADE,
+    "debian": _APT_UPGRADE,
+}
+
 errors: list[str] = []
 
 
@@ -102,6 +115,22 @@ for case in cases:
         else:
             check(script not in user, f"{where} 02 installs {tool}, which is excluded from {profile}")
             check(f"Skipping {tool} (not in profile" in user, f"{where} 02 does not report skipping {tool}")
+
+    # --- first-apply system upgrade (runs before the 01 tier)
+    upgrade = read("run_once_before_00_upgrade_system.sh")
+    if not caps["sudo"]:
+        check("Skipping first-apply system upgrade: profile" in upgrade,
+              f"{where} 00 should skip the upgrade (profile has no sudo)")
+        check(not re.search(r"^\s*sudo ", upgrade, re.M), f"{where} 00 runs sudo on a no-sudo profile")
+    else:
+        for line in SYSTEM_UPGRADE[distro]:
+            check(contains_line(upgrade, line), f"{where} 00 lacks system upgrade command {line!r}")
+        # The upgrade must sit behind the already-set-up check, or every
+        # existing machine would get a full upgrade the first time it applies
+        # this script.
+        gate = upgrade.find('if [[ -x "$HOME/.local/bin/mise" ]]')
+        first_cmd = upgrade.find(SYSTEM_UPGRADE[distro][0])
+        check(0 <= gate < first_cmd, f"{where} 00 upgrades before checking whether the machine is already set up")
 
     # --- [system_tools]
     system = read("run_onchange_before_01_install_system_tools.sh")
@@ -206,13 +235,9 @@ for case in cases:
         check(f'skip "profile \\"{profile}\\" has no sudo"' in update,
               f"{where} dotprod-update does not report skipping system packages (no sudo)")
     else:
-        expected = {
-            "fedora": ["run sudo dnf upgrade --refresh -y || return"],
-            "ubuntu": ["run sudo apt-get update || return", "run sudo apt-get upgrade -y || return"],
-            "debian": ["run sudo apt-get update || return", "run sudo apt-get upgrade -y || return"],
-        }[distro]
-        for line in expected:
-            check(contains_line(update, line), f"{where} dotprod-update lacks system upgrade step {line!r}")
+        for line in SYSTEM_UPGRADE[distro]:
+            check(contains_line(update, f"run {line} || return"),
+                  f"{where} dotprod-update lacks system upgrade step {line!r}")
         check(contains_line(update, "run sudo flatpak update --system -y"),
               f"{where} dotprod-update lacks the system-wide Flatpak update")
     check(contains_line(update, "run flatpak update --user -y"),

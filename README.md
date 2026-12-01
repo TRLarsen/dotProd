@@ -87,8 +87,14 @@ the detected default without being asked; the explanation is not repeated), then
 
 Chezmoi executes the bootstrapping pipeline in a strict numerical sequence,
 guaranteeing dependencies are available exactly when needed. The scripts below
-are all prefixed by `run_[onchange_before/after]` and suffixed by `.sh[.tmpl]`.
+are all prefixed by `run_[once_before/onchange_before/after]` and suffixed by `.sh[.tmpl]`.
 
+- **`00_upgrade_system`**: On a machine's first apply only (and only on
+  profiles with sudo), upgrades every installed system package before
+  anything is installed. Installing onto an out-of-date image otherwise
+  upgrades packages piecemeal, which can leave related packages mismatched
+  and broken. Machines that are already set up skip it; `czup` keeps those
+  current.
 - **`01_install_system_tools`**: Dynamically detects the host OS, updates native
   package lists, and provisions root-level dependencies.
 - **`02_install_user_tools`**: Installs compiler toolchains, bootstraps `mise`,

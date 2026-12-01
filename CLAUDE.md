@@ -190,10 +190,23 @@ can promise). None were changed.
 ### Execution order
 
 Chezmoi runs scripts in lexical order of their `run_*` prefix
-(`before_01` → `before_02` → `before_03` → `after_10` → `after_20` →
-`after_90`), so system packages exist before toolchains, toolchains before
-mise, mise before GUI apps, and everything before the personalization and
-final integrations passes. `onchange` scripts are hashed by chezmoi and only
+(`before_00` → `before_01` → `before_02` → `before_03` → `after_10` →
+`after_20` → `after_90`), so the system is fully upgraded before anything is
+installed, system packages exist before toolchains, toolchains before mise,
+mise before GUI apps, and everything before the personalization and final
+integrations passes.
+
+`run_once_before_00_upgrade_system.sh.tmpl` upgrades every installed system
+package on a machine's **first** apply only (sudo profiles), using the same
+per-distro commands as `dotprod-update`
+(`.chezmoitemplates/system-upgrade-commands`; edit them there, for both).
+Installing onto an out-of-date image otherwise upgrades packages piecemeal
+and can leave siblings mismatched: on Fedora 44, `dnf install` upgraded
+libzstd but not the zstd CLI, which then refused to run. It decides "first
+apply" by whether mise is installed yet (the 02 tier installs it), so adding
+or editing the script never triggers a full upgrade on an existing machine;
+`czup` keeps those current. As a `run_once_` script, chezmoi re-runs it only
+when its rendered content changes, and that gate makes such re-runs no-ops. `onchange` scripts are hashed by chezmoi and only
 re-run when their content (or, for the mise script, the `Hash: {{ printf
 "%s|%s" (.user_tools | toJson) .profile | sha256sum }}` comment, which also
 covers `.profile` so switching a machine's profile re-triggers the collision
@@ -354,8 +367,9 @@ render time).
 - `dotprod-update [--dry-run] [--no-system]` — deployed from
   `private_dot_local/bin/executable_dotprod-update.tmpl` to
   `~/.local/bin/dotprod-update`; upgrades everything the tiers installed:
-  system packages (dnf/apt-get/pacman, from a per-distro lookup table in the
-  template) and system-wide Flatpaks only when the profile has `sudo`,
+  system packages (dnf/apt-get/pacman, from the per-distro commands in
+  `.chezmoitemplates/system-upgrade-commands`, shared with the first-apply
+  upgrade) and system-wide Flatpaks only when the profile has `sudo`,
   per-user Flatpaks, the bootstrap-installed `~/.local/bin/chezmoi`
   (`chezmoi upgrade`) and `~/.local/bin/mise` (`mise self-update`), `rustup
   update` (+ cargo's zsh completions), `mise upgrade`, `sheldon lock

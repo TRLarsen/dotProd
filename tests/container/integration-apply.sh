@@ -41,9 +41,27 @@ profile_prompt="$(prompt_text promptChoiceOnce profile)"
 step "chezmoi init --apply (profile=$profile, laptop=false)"
 # Same as README.md: sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" init --apply <repo>
 # PATH is left as-is (no ~/.local/bin), like a fresh login on a new machine.
+# Output is kept (pipefail keeps the apply's exit status) for the
+# first-apply-upgrade check below.
 sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" -t "v$CHEZMOI_VERSION" \
     init --apply --no-tty \
-    --promptBool "$laptop_prompt=false" --promptChoice "$profile_prompt=$profile"
+    --promptBool "$laptop_prompt=false" --promptChoice "$profile_prompt=$profile" 2>&1 |
+    tee "$HOME/first-apply.log"
+
+step "First apply upgraded system packages before installing any (run_once_before_00)"
+line_of() { grep -nF -m1 "$1" "$HOME/first-apply.log" | cut -d: -f1; }
+if [[ "$profile" == minimal ]]; then
+    [[ -n "$(line_of 'Skipping first-apply system upgrade: profile "minimal" has no sudo.')" ]] ||
+        fail "first apply did not report skipping the system upgrade on minimal"
+    echo "ok: skipped (no sudo)"
+else
+    upgraded="$(line_of 'First apply: upgrading system packages before installing anything')"
+    installing="$(line_of 'Processing system-level dependencies')"
+    [[ -n "$upgraded" ]] || fail "first apply did not run the system upgrade"
+    [[ -n "$installing" && "$upgraded" -lt "$installing" ]] ||
+        fail "the system upgrade (log line $upgraded) did not run before the system_tools tier (line ${installing:-none})"
+    echo "ok: upgrade at log line $upgraded, system_tools tier at line $installing"
+fi
 
 chezmoi="$HOME/.local/bin/chezmoi"
 # Profile discovery on a real user (the hint is first-init only, so the
@@ -190,7 +208,7 @@ if [[ "$profile" == minimal ]]; then
     expect 'Skipping: profile "minimal" has no sudo$'
     expect 'Skipping: rustup is not installed$'
 else
-    expect '^  \+ sudo (dnf upgrade --refresh -y|apt-get upgrade -y)$'
+    expect '^  \+ sudo (dnf upgrade --refresh -y|env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -o .*--force-confold)$'
     expect "^  \+ $HOME/\.cargo/bin/rustup update$"
 fi
 echo "ok: dotprod-update dry run"
