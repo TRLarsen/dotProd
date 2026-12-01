@@ -109,6 +109,15 @@ opt-in personalization tier layered on top:
    there. Omitting `profiles` means "every profile", same default as
    everywhere else that partial is used.
 
+`run_after_80_source_remote_ssh.sh` switches this repo's own `origin` from
+the HTTPS URL the README bootstrap clones (a fresh machine has no SSH key
+yet) to SSH, once a key exists and a `git ls-remote` over SSH succeeds. If
+GitHub's host key isn't known yet, it adds the keys GitHub publishes at
+`api.github.com/meta` rather than trusting the first connection. It's a
+silent no-op when origin isn't a github.com HTTPS URL or no key exists, and
+it prints a one-line note (retrying every apply) when a key exists but SSH
+doesn't work yet.
+
 `run_after_90_integrations.sh` runs last and handles cross-tool glue that
 doesn't fit the tiered model (currently: symlinking the system LLDB debug
 adapter to `~/.local/bin/lldb-dap` for Helix).
@@ -191,9 +200,9 @@ can promise). None were changed.
 
 Chezmoi runs scripts in lexical order of their `run_*` prefix
 (`before_01` → `before_02` → `before_03` → `after_10` → `after_20` →
-`after_90`), so system packages exist before toolchains, toolchains before
-mise, mise before GUI apps, and everything before the personalization and
-final integrations passes. `onchange` scripts are hashed by chezmoi and only
+`after_80` → `after_90`), so system packages exist before toolchains,
+toolchains before mise, mise before GUI apps, and everything before the
+personalization, source-remote and final integrations passes. `onchange` scripts are hashed by chezmoi and only
 re-run when their content (or, for the mise script, the `Hash: {{ printf
 "%s|%s" (.user_tools | toJson) .profile | sha256sum }}` comment, which also
 covers `.profile` so switching a machine's profile re-triggers the collision
