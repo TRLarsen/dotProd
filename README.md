@@ -218,6 +218,12 @@ To bootstrap a new machine from this repository:
 sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" init --apply trlarsen/dotProd
 ```
 
+**Log out and back in after the first apply.** It changes your login shell
+to zsh (on profiles with sudo) and, on a fresh desktop, installs Flatpak.
+Both take effect only for sessions started afterwards. Until then, new
+terminals still open bash and the Flatpak apps don't appear in the app
+launcher, even though everything is installed.
+
 To answer the two `chezmoi init` questions non-interactively (e.g. in a
 provisioning script), pass them as flags. Note chezmoi keys these by the
 prompt **text**, not the data key:

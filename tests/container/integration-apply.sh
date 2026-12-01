@@ -80,6 +80,15 @@ missing="$("$HOME/.local/bin/mise" ls --missing --global 2>&1)" || fail "mise ls
 [[ -z "$missing" ]] || fail "mise reports missing tools: $missing"
 "$HOME/.local/bin/mise" ls --global
 
+step "Login shell is zsh (sudo profiles only; .scripts/daemons/zsh.sh)"
+login_shell="$(getent passwd "$(id -un)" | cut -d: -f7)"
+if [[ "$profile" == minimal ]]; then
+    echo "skipped: no sudo, login shell left as $login_shell"
+else
+    [[ "${login_shell##*/}" == zsh ]] || fail "login shell is $login_shell, expected zsh"
+    echo "ok: $login_shell"
+fi
+
 step "A second chezmoi apply succeeds and leaves nothing to change"
 "$chezmoi" apply --no-tty
 "$chezmoi" verify --exclude=scripts || fail "chezmoi verify: target state differs after a second apply"
