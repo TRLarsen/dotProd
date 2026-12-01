@@ -219,7 +219,39 @@ its own settings straight out of `.personal.<app>` and must still gate on
 the target app actually being installed before doing anything else. See
 `.scripts/personal/zen/configure.sh.tmpl` for the reference implementation.
 
-### 4. Machine-Local Shell Settings (`~/.zshrc.local`)
+### 4. Changing or Adding a Theme
+
+Ghostty, Helix, and Zellij share one theme, chosen by a single variable:
+
+```toml
+[theme]
+active = "tokyo-night"
+
+[themes.tokyo-night.dark]
+ghostty = "TokyoNight Night"
+helix = "tokyonight"
+zellij = "tokyo-night-dark"
+
+[themes.tokyo-night.light]
+ghostty = "TokyoNight Day"
+helix = "tokyonight_day"
+zellij = "tokyo-night-light"
+```
+
+Change `active` to retheme all three; add a `[themes.<key>.dark/light]` pair
+to offer a new theme. Each tool's name is spelled out because the tools name
+the same theme differently (and look-alike names aren't always the same
+palette). A missing entry fails `chezmoi apply` loudly instead of silently
+falling back to a tool's default. Ghostty and Zellij switch between the
+`light` and `dark` names automatically; Helix (25.07.1) always uses `dark`.
+
+Set the theme here rather than in each tool's own settings. Only the theme
+lines of Zellij's `config.kdl` are managed (via a `modify_` template); the
+rest of the file is Zellij's, so its settings screen (`Ctrl o`, `c`) works
+for everything else. A theme picked there is reverted by the next
+`chezmoi apply`.
+
+### 5. Machine-Local Shell Settings (`~/.zshrc.local`)
 
 For shell tweaks that belong to one machine only and shouldn't be committed
 (a work proxy, an extra `PATH` entry, a host-specific alias), create

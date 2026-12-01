@@ -471,6 +471,17 @@ loudly by design.
   directory preview — change eza flags there, not in two places. History
   Up/`k` search is Atuin's binding; don't rebind those keys after
   `atuin init`.
+- Ghostty, Helix, and Zellij share one theme, selected by `[theme] active`
+  in `.chezmoidata.toml`. Each `[themes.<key>.dark/light]` table spells out
+  every tool's own name for it (they differ, and look-alike names aren't
+  always the same palette), looked up through the fail-loudly
+  `.chezmoitemplates/theme-name` partial. Change the theme there, never in
+  the rendered configs. Zellij's `config.kdl` is only partly managed (a
+  `modify_` template owns just its `theme`/`theme_dark`/`theme_light`
+  lines and passes the rest through), so the settings screen still works
+  for everything but the theme, whose lines the next `chezmoi apply`
+  rewrites. Helix 25.07.1
+  has no light/dark switching, so it always gets the `dark` name.
 - `SSH_AUTH_SOCK` in `dot_zshrc` points at Bitwarden's SSH agent whichever
   way Bitwarden was installed: it checks the three socket paths Bitwarden
   documents (Flatpak `~/.var/app/com.bitwarden.desktop/data/`, Snap
