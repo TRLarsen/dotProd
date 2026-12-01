@@ -72,5 +72,13 @@ if ! command -v mise &>/dev/null; then
   # 7-class glibc 2.17, etc.) the glibc build can fail with a
   # GLIBC_x.yy not found error. The musl build has no glibc dependency and
   # runs everywhere, so use it unconditionally rather than special-casing it.
-  curl https://mise.run | MISE_INSTALL_MUSL=1 sh
+  #
+  # Force the .tar.gz download too. The installer picks .tar.zst whenever a
+  # `zstd` binary exists, without checking that it actually runs, and the
+  # system_tools tier's own `dnf install` can leave it broken: on Fedora 44
+  # it pulled in libzstd-devel 1.6.0, which upgraded libzstd but not the
+  # zstd CLI (still 1.5.7), and that CLI refuses to run against a newer
+  # library ("incorrect library version"), failing the whole apply. gzip
+  # works everywhere, and the installer verifies the checksum either way.
+  curl https://mise.run | MISE_INSTALL_MUSL=1 MISE_INSTALL_EXT=tar.gz sh
 fi
