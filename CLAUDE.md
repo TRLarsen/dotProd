@@ -109,6 +109,15 @@ opt-in personalization tier layered on top:
    there. Omitting `profiles` means "every profile", same default as
    everywhere else that partial is used.
 
+`run_after_80_source_remote_ssh.sh` switches this repo's own `origin` from
+the HTTPS URL the README bootstrap clones (a fresh machine has no SSH key
+yet) to SSH, once a key exists and a `git ls-remote` over SSH succeeds. If
+GitHub's host key isn't known yet, it adds the keys GitHub publishes at
+`api.github.com/meta` rather than trusting the first connection. It's a
+silent no-op when origin isn't a github.com HTTPS URL or no key exists, and
+it prints a one-line note (retrying every apply) when a key exists but SSH
+doesn't work yet.
+
 `run_after_90_integrations.sh` runs last and handles cross-tool glue that
 doesn't fit the tiered model (currently: symlinking the system LLDB debug
 adapter to `~/.local/bin/lldb-dap` for Helix).

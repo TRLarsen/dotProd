@@ -116,6 +116,12 @@ are all prefixed by `run_[once_before/onchange_before/after]` and suffixed by `.
   prefs + enterprise-policy extensions), each gated on its target app
   actually being installed. Reruns every apply, unlike the `run_onchange_`
   install scripts above.
+- **`80_source_remote_ssh`**: (Run-After Phase) The bootstrap clones this
+  repo over HTTPS, since a fresh machine has no SSH key yet. Once one works
+  (e.g. after enabling Bitwarden's SSH agent and adding the key to GitHub),
+  the next apply switches the repo's `origin` to SSH so you can push. It
+  checks the connection with `git ls-remote` first and changes nothing if
+  that fails.
 - **`90_integrations`**: (Run-After Phase) Executes glue logic, such as
   symlinking system-installed debuggers (LLDB) into the user paths expected by
   terminal editors. This script is currently not standardized and must be
