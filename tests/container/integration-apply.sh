@@ -111,6 +111,21 @@ step "A second chezmoi apply succeeds and leaves nothing to change"
 "$chezmoi" apply --no-tty
 "$chezmoi" verify --exclude=scripts || fail "chezmoi verify: target state differs after a second apply"
 
+step "With no SSH key, an HTTPS origin is left alone, silently (run_after_80)"
+# The checkout was copied in without .git, so give it the HTTPS origin the
+# README bootstrap would have cloned from. The container has no SSH key, so
+# the script must exit before touching the network or ~/.ssh.
+git -C "$src" rev-parse --git-dir &>/dev/null || git -C "$src" init -q
+https_url="https://github.com/trlarsen/dotProd.git"
+git -C "$src" remote remove origin 2>/dev/null || true
+git -C "$src" remote add origin "$https_url"
+remote_out="$(CHEZMOI_SOURCE_DIR="$src" bash "$src/run_after_80_source_remote_ssh.sh" 2>&1)" ||
+    fail "run_after_80_source_remote_ssh.sh exited non-zero: $remote_out"
+[[ -z "$remote_out" ]] || fail "run_after_80_source_remote_ssh.sh printed output with no SSH key: $remote_out"
+[[ "$(git -C "$src" remote get-url origin)" == "$https_url" ]] || fail "origin changed with no SSH key"
+[[ ! -e "$HOME/.ssh/known_hosts" ]] || fail "run_after_80_source_remote_ssh.sh wrote ~/.ssh/known_hosts with no SSH key"
+echo "ok: origin left on HTTPS"
+
 # The interactive-shell check. zsh runs on a pseudo-terminal (via
 # `script`), like a real login, so ZLE is enabled -- without one, every
 # plugin that touches ZLE errors out. Its stderr alone goes to a file.
