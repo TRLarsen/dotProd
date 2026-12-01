@@ -24,4 +24,5 @@ prefs.js
 # [profiles] `gui` capability as the [gui_apps] tier.
 {{ if not (index .profiles .profile "gui") }}
 .local/share/applications/dev.zellij.Zellij.desktop
+.local/share/icons/hicolor/*/apps/dev.zellij.Zellij.png
 {{ end }}
