@@ -246,6 +246,12 @@ To bootstrap a new machine from this repository:
 sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" init --apply trlarsen/dotProd
 ```
 
+**Log out and back in after the first apply.** It changes your login shell
+to zsh (on profiles with sudo) and, on a fresh desktop, installs Flatpak.
+Both take effect only for sessions started afterwards. Until then, new
+terminals still open bash and the Flatpak apps don't appear in the app
+launcher, even though everything is installed.
+
 To answer the two `chezmoi init` questions non-interactively (e.g. in a
 provisioning script), pass them as flags. Note chezmoi keys these by the
 prompt **text**, not the data key:
@@ -256,6 +262,26 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" init --apply \
   --promptChoice "Which install profile is this machine (standard/headless/minimal)=minimal" \
   trlarsen/dotProd
 ```
+
+## 🔄 Updating
+
+`czup` (a zsh function) upgrades everything on the machine, then reloads the
+shell. It runs `~/.local/bin/dotprod-update`, which is rendered for the
+machine's distro and install profile: system packages (`dnf`/`apt-get`/
+`pacman`) and system-wide Flatpaks only on profiles with `sudo`, then
+per-user Flatpaks, chezmoi itself, the rust toolchain, mise and every mise
+tool, and sheldon's plugins. Steps whose tool isn't installed are skipped;
+a failed step doesn't stop the others, and the summary at the end lists
+each step's result (exit status 1 if any failed).
+
+```bash
+czup                         # upgrade everything, then reload the shell
+dotprod-update --dry-run     # print what would run, change nothing
+dotprod-update --no-system   # skip the sudo steps
+```
+
+(`czup` doesn't pull new commits of this repo; `chezmoi update` does that,
+or `czap` after a `git pull` in the source directory.)
 
 ## 🧪 Testing / CI
 
