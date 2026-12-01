@@ -1,0 +1,29 @@
+{{- /*
+The commands that upgrade every installed system package on one distro, one
+command per line. Shared by dotprod-update (what `czup` runs) and
+run_once_before_00_upgrade_system.sh.tmpl, so both upgrade the same way:
+
+    {{- $cmds := includeTemplate "system-upgrade-commands" .chezmoi.osRelease.id | trim }}
+    {{- range splitList "\n" $cmds }} ... {{ end }}
+
+The template's data is the OS id (.chezmoi.osRelease.id). It renders nothing
+for a distro with no entry, and each caller decides what that means: the
+first-apply upgrade fails like the 01 tier would, dotprod-update fails only
+its system step.
+
+Same distro set as the 01 tier's package-manager switch. For apt,
+DEBIAN_FRONTEND=noninteractive plus --force-confdef/--force-confold means a
+config file you've changed keeps your version (dpkg's default answer) instead
+of stopping at a prompt, which the first-apply upgrade can't answer: it runs
+unattended under `chezmoi apply`. `sudo env VAR=...` rather than
+`sudo VAR=...`, which sudoers can refuse. `upgrade`, not `full-upgrade`, so
+it never removes a package.
+*/ -}}
+{{- if eq . "fedora" -}}
+sudo dnf upgrade --refresh -y
+{{- else if or (eq . "ubuntu") (eq . "debian") -}}
+sudo apt-get update
+sudo env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold
+{{- else if eq . "arch" -}}
+sudo pacman -Syu --noconfirm
+{{- end -}}
