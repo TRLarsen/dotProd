@@ -9,6 +9,7 @@
 #   tests/run.sh lint                           shellcheck, shfmt, zsh -n, TOML parse
 #   tests/run.sh invariants                     .chezmoidata.toml invariants + `chezmoi managed`
 #   tests/run.sh render [distro...]             render every template per distro x profile x laptop,
+#                                               plus the collision-check tests (tests/collisions.sh)
 #                                               then the profile-discovery cases (detect)
 #   tests/run.sh detect [distro...]             just the profile-discovery cases of .chezmoi.toml.tmpl
 #   tests/run.sh integration <distro> <profile> real `chezmoi init --apply` in a container
@@ -48,6 +49,7 @@ render)
     # detect runs here too so the CI render jobs cover it (no separate job).
     for d in "${ds[@]}"; do
         bash "$TESTS_DIR/render.sh" "$d"
+        bash "$TESTS_DIR/collisions.sh" "$d"
         bash "$TESTS_DIR/detect.sh" "$d"
     done
     ;;
