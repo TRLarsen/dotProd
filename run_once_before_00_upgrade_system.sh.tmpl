@@ -48,9 +48,13 @@ echo "⬆️  First apply: upgrading system packages before installing anything.
 # and Ubuntu flag that with a file; on Fedora, compare the newest installed
 # kernel with the running one (containers have no kernel package: no notice).
 {{- if eq .chezmoi.osRelease.id "fedora" }}
-newest_kernel="$(rpm -q --last kernel-core 2>/dev/null | awk 'NR == 1 { print $1 }')"
-if [[ -n "$newest_kernel" && "$newest_kernel" != "kernel-core-$(uname -r)" ]]; then
-    echo "ℹ️  The upgrade installed a new kernel. Reboot once this apply finishes."
+# Check first: with no kernel-core installed, `rpm -q` exits non-zero, which
+# pipefail + set -e would turn into a failed apply.
+if rpm -q kernel-core &>/dev/null; then
+    newest_kernel="$(rpm -q --last kernel-core | awk 'NR == 1 { print $1 }')"
+    if [[ "$newest_kernel" != "kernel-core-$(uname -r)" ]]; then
+        echo "ℹ️  The upgrade installed a new kernel. Reboot once this apply finishes."
+    fi
 fi
 {{- else }}
 if [[ -f /var/run/reboot-required ]]; then
