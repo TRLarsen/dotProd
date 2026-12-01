@@ -131,3 +131,12 @@ fi
 {{ end }}
 {{- end }}
 {{ end }}
+
+# Flatpak adds its launcher directory (exports/share) to XDG_DATA_DIRS only
+# for sessions that start after it's installed. On a fresh machine where
+# this same apply installed flatpak (via [system_tools]), the apps above are
+# installed but missing from the desktop's app menu until the next login.
+if command -v flatpak &>/dev/null && [[ ":${XDG_DATA_DIRS:-}:" != *":/var/lib/flatpak/exports/share"* ]]; then
+    echo "ℹ️  Flatpak apps are installed, but this desktop session started before Flatpak was set up."
+    echo "    Log out and back in (or reboot) for them to appear in your app launcher."
+fi
