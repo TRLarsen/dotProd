@@ -1,0 +1,22 @@
+chezmoi:modify-template
+{{- /*
+Owns only the theme lines of ~/.config/zellij/config.kdl; everything else in
+the file (including whatever Zellij's settings screen writes) is Zellij's and
+passes through untouched. chezmoi pipes the current file to this template as
+.chezmoi.stdin and writes what it renders. Names come from [theme]/[themes]
+in .chezmoidata.toml.
+
+`theme_dark`/`theme_light` follow the desktop light/dark setting; `theme` is
+the fallback Zellij's settings screen writes (used unless both are set).
+.chezmoi.stdin is absent when rendered by `chezmoi execute-template` (the
+test suite), so treat that as an empty file.
+*/ -}}
+{{- $cur := "" -}}
+{{- if hasKey .chezmoi "stdin" -}}
+{{- $cur = .chezmoi.stdin | regexReplaceAll `(?m)^theme(_dark|_light)?[ \t]+.*\n?` "" | trim -}}
+{{- end -}}
+{{- if $cur }}{{ $cur }}
+{{ end -}}
+theme "{{ includeTemplate "theme-name" (dict "data" $ "tool" "zellij" "mode" "dark") }}"
+theme_dark "{{ includeTemplate "theme-name" (dict "data" $ "tool" "zellij" "mode" "dark") }}"
+theme_light "{{ includeTemplate "theme-name" (dict "data" $ "tool" "zellij" "mode" "light") }}"

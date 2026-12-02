@@ -1,0 +1,65 @@
+#!/bin/bash
+# Upgrades every installed system package on a machine's first apply, before
+# the 01 tier installs anything.
+#
+# A fresh install image is usually weeks or months behind its distro's
+# updates, and installing on top of it upgrades packages piecemeal: only what
+# the new packages' dependencies demand. That leaves sibling packages out of
+# step. On Fedora 44 the 01 tier's `dnf install` upgraded libzstd to 1.6.0
+# but not the zstd CLI built from the same source, and the 1.5.7 CLI then
+# refused to run ("incorrect library version"), breaking the mise bootstrap.
+# Fedora doesn't support partial upgrades for exactly this reason. Upgrading
+# everything first means every package the tiers install lands on a
+# consistent, current system.
+#
+# Only on the first apply: a machine that's already set up (mise installed)
+# skips it, so adding or editing this script never triggers a surprise full
+# upgrade on existing machines. Keeping those current is `czup`'s job
+# (dotprod-update). run_once_, so chezmoi records it as done either way.
+# Profiles without sudo skip it entirely; they can't upgrade anything.
+set -euo pipefail
+
+{{- if not (hasKey .profiles .profile) }}
+{{- fail (printf "profile %q has no entry in [profiles] in .chezmoidata.toml -- add one or fix the machine-local profile value" .profile) }}
+{{- end }}
+
+{{ if not (index .profiles .profile "sudo") }}
+echo "⏭️  Skipping first-apply system upgrade: profile \"{{ .profile }}\" has no sudo."
+exit 0
+{{ else }}
+{{- $cmds := includeTemplate "system-upgrade-commands" .chezmoi.osRelease.id | trim }}
+{{- if not $cmds }}
+echo "❌ Unsupported operating system topology: no system upgrade commands for \"{{ .chezmoi.osRelease.id }}\" in .chezmoitemplates/system-upgrade-commands."
+exit 1
+{{- else }}
+# The 02 tier installs mise into ~/.local/bin, which a fresh login's PATH
+# doesn't include yet, so check the file as well as PATH.
+if [[ -x "$HOME/.local/bin/mise" ]] || command -v mise &>/dev/null; then
+    echo "⏭️  Skipping first-apply system upgrade: this machine is already set up (mise is installed). Run czup to upgrade it."
+    exit 0
+fi
+
+echo "⬆️  First apply: upgrading system packages before installing anything..."
+{{- range splitList "\n" $cmds }}
+{{ . }}
+{{- end }}
+
+# A new kernel (or core library) only takes effect after a reboot. Debian
+# and Ubuntu flag that with a file; on Fedora, compare the newest installed
+# kernel with the running one (containers have no kernel package: no notice).
+{{- if eq .chezmoi.osRelease.id "fedora" }}
+# Check first: with no kernel-core installed, `rpm -q` exits non-zero, which
+# pipefail + set -e would turn into a failed apply.
+if rpm -q kernel-core &>/dev/null; then
+    newest_kernel="$(rpm -q --last kernel-core | awk 'NR == 1 { print $1 }')"
+    if [[ "$newest_kernel" != "kernel-core-$(uname -r)" ]]; then
+        echo "ℹ️  The upgrade installed a new kernel. Reboot once this apply finishes."
+    fi
+fi
+{{- else }}
+if [[ -f /var/run/reboot-required ]]; then
+    echo "ℹ️  The upgrade needs a reboot to finish. Reboot once this apply finishes."
+fi
+{{- end }}
+{{- end }}
+{{ end }}
