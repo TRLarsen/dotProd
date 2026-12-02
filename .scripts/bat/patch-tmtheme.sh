@@ -1,5 +1,5 @@
-#!/bin/sh
-# chezmoi external filter for bat themes (see .chezmoiexternal.toml): reads a
+#!/usr/bin/env bash
+# chezmoi external filter for bat themes (see .chezmoiexternal.toml.tmpl): reads a
 # downloaded .tmTheme on stdin and writes it to stdout with the fixes from
 # its [bat_themes.<name>.patch] table in .chezmoidata.toml applied.
 #
@@ -17,7 +17,7 @@
 #
 # Anything malformed fails (and with it `chezmoi apply`) rather than
 # silently producing a broken theme.
-set -eu
+set -euo pipefail
 
 die() {
     echo "patch-tmtheme: $*" >&2

@@ -491,7 +491,7 @@ active` in `.chezmoidata.toml`. Each `[themes.<key>.dark/light]` table
   rewrites. Helix 25.07.1
   has no light/dark switching, so it always gets the `dark` name.
 - bat themes that aren't built in come from `[bat_themes]` (pinned URL +
-  sha256), downloaded by `.chezmoiexternal.toml` to
+  sha256), downloaded by `.chezmoiexternal.toml.tmpl` to
   `~/.config/bat/themes/<name>.tmTheme` — bat names a custom theme after its
   file, so the key must match the `bat` name used in `[themes]`.
   `run_onchange_after_15_build_bat_theme_cache.sh.tmpl` then runs `bat cache
