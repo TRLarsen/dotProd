@@ -298,7 +298,7 @@ bat = "tokyonight_day"
 
 # bat themes that aren't built into bat (`bat --list-themes` shows the
 # built-in ones, which need no entry here). The key is the theme name -- bat
-# names a custom theme after its file, so .chezmoiexternal.toml downloads
+# names a custom theme after its file, so .chezmoiexternal.toml.tmpl downloads
 # each one to ~/.config/bat/themes/<key>.tmTheme, and
 # run_onchange_after_15_build_bat_theme_cache.sh.tmpl rebuilds bat's theme
 # cache. URLs are pinned to an upstream commit and checked against

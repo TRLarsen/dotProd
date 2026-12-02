@@ -5,7 +5,7 @@ set -euo pipefail
 {{ $light := includeTemplate "theme-name" (dict "data" $ "tool" "bat" "mode" "light") -}}
 {{ $batVersion := "" -}}
 {{ if lookPath "bat" }}{{ $batVersion = output "bat" "--version" | trim }}{{ end -}}
-# bat only sees custom themes (the ones .chezmoiexternal.toml downloads into
+# bat only sees custom themes (the ones .chezmoiexternal.toml.tmpl downloads into
 # ~/.config/bat/themes/ from [bat_themes] in .chezmoidata.toml) after
 # `bat cache --build`. This rebuilds the cache, then checks that the theme
 # names ~/.config/bat/config asks for actually exist -- bat itself would
