@@ -491,13 +491,20 @@ active` in `.chezmoidata.toml`. Each `[themes.<key>.dark/light]` table
   rewrites. Helix 25.07.1
   has no light/dark switching, so it always gets the `dark` name.
 - bat themes that aren't built in come from `[bat_themes]` (pinned URL +
-  sha256), downloaded by `.chezmoiexternal.toml` to
+  sha256), downloaded by `.chezmoiexternal.toml.tmpl` to
   `~/.config/bat/themes/<name>.tmTheme` — bat names a custom theme after its
   file, so the key must match the `bat` name used in `[themes]`.
   `run_onchange_after_15_build_bat_theme_cache.sh.tmpl` then runs `bat cache
 --build` and fails if a configured name doesn't exist. bat's cache only
   works with the bat version that built it, so `czup` also rebuilds it right
-  after `mise upgrade`.
+  after `mise upgrade`. An entry's optional `patch` table (`settings` to
+  replace global settings, `scopes` to add rules) becomes a chezmoi external
+  `filter` running `.scripts/bat/patch-tmtheme.sh`, which inserts the rules
+  _first_ in the rule list: syntect breaks ties between equally specific
+  selectors in favor of the earlier rule, so appended rules would lose. A
+  more specific upstream rule still wins, so match bat's full scope names
+  (e.g. `... entity.name.section.markdown`), not just a prefix. Bad colors,
+  selectors, or missing settings keys fail the apply.
 - `SSH_AUTH_SOCK` in `dot_zshrc` points at Bitwarden's SSH agent whichever
   way Bitwarden was installed: it checks the three socket paths Bitwarden
   documents (Flatpak `~/.var/app/com.bitwarden.desktop/data/`, Snap
