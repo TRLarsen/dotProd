@@ -463,6 +463,14 @@ loudly by design.
 terminal` desktop app), and its launcher is chezmoi-managed and points at
   mise's `latest` symlink — if Zellij's first-run setup offers to copy
   itself to `~/.local/bin`, decline; that copy never gets `czup` upgrades.
+- Command-line syntax highlighting is zsh-patina (activated in `dot_zshrc`),
+  using `private_dot_config/zsh-patina/themes/patina-bold.toml`: a full copy
+  of its default theme with commands bold blue (custom themes can't extend
+  a built-in one). It uses only ANSI colors so it follows Ghostty's palette;
+  keep it that way rather than hardcoding hex colors. Its daemon caches the
+  theme, so `run_onchange_after_16_restart_zsh_patina.sh.tmpl` restarts it
+  when either file changes, and fails if the theme won't load (`zsh-patina
+  check` itself exits 0 on a broken theme).
 - Tab completion UI is fzf-tab (Sheldon plugin, listed first in
   `private_dot_config/sheldon/plugins.toml` so it loads before widget-wrapping
   plugins). Completion colors come from `LS_COLORS` (the same source eza
