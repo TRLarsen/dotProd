@@ -100,7 +100,7 @@ node = { bin = "node", profiles = ["standard", "headless"] }  # Needed by the np
 # `cargo` binary being present, which is what makes these installable on
 # "minimal" (no rust toolchain at all) without any compile fallback.
 ripgrep = "rg"  # Modern `grep`
-"fd-find" = "fd"  # Modern `find` # Comes pre-installed on Fedora COSMIC Spin, need to gate/check
+"fd" = "fd"  # Modern `find` # Comes pre-installed on Fedora COSMIC Spin, need to gate/check
 bat = "bat"  # Modern `cat`
 eza = "eza"  # Modern `ls`
 sheldon = "sheldon"  # Zsh Plugin Manager
